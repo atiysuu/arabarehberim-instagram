@@ -2,7 +2,7 @@ name: Instagram'a paylas
 
 on:
   # 2026-10-18'den itibaren yalniz seslendirmeli videolar paylasiliyor
-  # (seslendirmeli.yml, 13:37 ve 20:37). Gorsel post kendi saatinde atilmaz;
+  # (seslendirmeli.yml, 20:37). Gorsel post kendi saatinde atilmaz;
   # seslendirmeli video kalmadiysa o yuvalari doldurur (YEDEK_SAATLER).
   # GitHub zamanlanmis isleri saatlerce geciktirebiliyor, bazen hic
   # baslatmiyor. Bu yuzden is yarim saatte bir tetiklenir; betik saatin
@@ -59,7 +59,7 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           PAYLASIM_SAATLERI: ""
-          YEDEK_SAATLER: "13:37,20:37"
+          YEDEK_SAATLER: "20:37"
         run: python3 scripts/paylas.py --adet "${{ inputs.adet || '1' }}" ${{ inputs.kuru && '--kuru' || '' }} ${{ inputs.kontrol && '--kontrol' || '' }} ${{ (github.event_name == 'schedule' || inputs.zamanli) && '--zamanli' || '' }}
 
       - name: Durumu kaydet

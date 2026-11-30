@@ -13,12 +13,11 @@ sira.csv ──► scripts/paylas.py ──► Instagram Graph API ──► dur
 
 | Saat | Ne | İş akışı |
 |---|---|---|
-| 13:37 | seslendirmeli video (`seslendirmeli/`) | "Instagram'a seslendirmeli video paylas" |
 | 20:37 | seslendirmeli video (`seslendirmeli/`) | "Instagram'a seslendirmeli video paylas" |
 
-2026-10-18'den itibaren yalnız seslendirmeli videolar paylaşılıyor; görsel
+2026-10-18'den itibaren yalnız seslendirmeli videolar paylaşılıyor (2026-11-30'dan beri günde bir); görsel
 postlar ve `reels/` videoları durduruldu (Reels iş akışı yalnız elle çalışır).
-`seslendirmeli/` boşsa ya da videolar bittiyse bu iki saati görsel post
+`seslendirmeli/` boşsa ya da videolar bittiyse bu saati görsel post
 doldurur (`paylas.yml` içindeki `YEDEK_SAATLER`).
 
 - **Saatler:** yukarıdaki tablo. GitHub zamanlanmış
