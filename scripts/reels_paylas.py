@@ -171,7 +171,7 @@ def main():
         return 0
 
     kayitlar = durum_oku()
-    if a.zamanli and not p.zamani_geldi_mi(kayitlar, saatler, 120):
+    if a.zamanli and not p.yuvayi_bekle(kayitlar, saatler, 120):
         return 0
     if not SIRA.exists():
         p.log(f"{KLASOR}/sira.csv henuz yok; paylasilacak video yok")

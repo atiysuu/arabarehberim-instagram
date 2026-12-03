@@ -20,10 +20,14 @@ postlar ve `reels/` videoları durduruldu (Reels iş akışı yalnız elle çal�
 `seslendirmeli/` boşsa ya da videolar bittiyse bu saati görsel post
 doldurur (`paylas.yml` içindeki `YEDEK_SAATLER`).
 
-- **Saatler:** yukarıdaki tablo. GitHub zamanlanmış
-  işleri saatlerce geciktirebildiği, bazen hiç başlatmadığı için iş yarım
-  saatte bir uyanır; saati gelmiş ama atılmamış post varsa onu atar. Kaçan
-  saat bir sonraki uyanışta telafi edilir, iki post arasında en az 2 saat olur.
+- **Saatler:** yukarıdaki tablo. GitHub zamanlanmış işleri saatlerce
+  geciktiriyor; Aralık 2026'da her iş akışı günde ancak bir iki kez, rastgele
+  saatte uyandı. Bu yüzden:
+  - Saatten en fazla 5 saat önce uyanan iş, saate kadar bekleyip tam saatinde
+    atar (`seslendirmeli.yml` içindeki `YUVA_BEKLE_DK`).
+  - Saat kaçtıysa (o saatten bu yana paylaşım yoksa) kaçan video bir sonraki
+    uyanışta, ertesi sabah bile olsa atılır. 00:00-08:00 arası paylaşım yok.
+  - İki paylaşım arasında en az 2 saat olur.
 - **Sıra:** `sira.csv`. Seriler karışık gider (künye, kronik arıza, bakım
   takvimi, kritik arıza, marka, liste); her serinin içinde Türkiye'de en
   yaygın modeller önce gelir. İlk post site tanıtımı. Sırayı yeniden kurmak

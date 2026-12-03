@@ -74,29 +74,55 @@ def ozet(m):
 
 
 # --- zamanlama -----------------------------------------------------------------
-# GitHub zamanlanmis isleri saatlerce geciktirebiliyor, bazen hic baslatmiyor.
-# Bu yuzden is akisi sik sik (yarim saatte bir) tetiklenir ve paylasim
-# saatinin gelip gelmedigine burada bakilir: bugun gecilen saat sayisi,
-# bugun paylasilan sayidan fazlaysa sira gelmistir. Kacan bir saat bir
-# sonraki tetiklemede telafi edilir.
+# GitHub zamanlanmis isleri saatlerce geciktirebiliyor; bu repoda 2026-12'de
+# bir is akisi gunde yalniz bir iki kez, rastgele saatte tetiklendi. Eski
+# kural ("bugun gecen yuva > bugun paylasilan") tetik yuvadan once gelince
+# hic paylasmiyordu (1-3 Aralik bos gecti). Simdiki kural:
+#   * son gecen yuvadan (bugunun ya da dunun) bu yana paylasim yoksa sira
+#     gelmistir; kacan yuva ertesi gun ilk tetikte telafi edilir,
+#   * gece (SESSIZ_BAS-SESSIZ_BIT, TR) paylasim yapilmaz,
+#   * YUVA_BEKLE_DK > 0 ise ve siradaki yuva o kadar dakika icindeyse is
+#     yuva saatine kadar bekler ve tam saatinde atar.
 
 TR = dt.timezone(dt.timedelta(hours=3))
-GEC_SAAT = 23  # bu saatten (TR) sonra zamanli paylasim yok
+SESSIZ_BAS, SESSIZ_BIT = 0, 8  # 00:00-08:00 TR arasi zamanli paylasim yok
 
 
-def zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk, simdi=None):
-    simdi = (simdi or dt.datetime.now(dt.timezone.utc)).astimezone(TR)
-    # Gece yarisina dogru telafi paylasimi erisim almaz; kacan yuva o gun kalir
-    if simdi.hour >= GEC_SAAT:
-        log(f"saat {simdi:%H:%M}; {GEC_SAAT}:00'ten sonra telafi paylasimi yapilmaz")
-        return False
-    gecen = 0
-    for s in saatler.split(","):
-        if not s.strip():
-            continue
-        sa, dk = (int(x) for x in s.strip().split(":"))
-        if simdi >= simdi.replace(hour=sa, minute=dk, second=0, microsecond=0):
-            gecen += 1
+def _yuvalar(saatler):
+    yuvalar = []
+    for s in (saatler or "").split(","):
+        if s.strip():
+            sa, dk = (int(x) for x in s.strip().split(":"))
+            yuvalar.append((sa, dk))
+    return sorted(yuvalar)
+
+
+def _simdi(simdi=None):
+    return (simdi or dt.datetime.now(dt.timezone.utc)).astimezone(TR)
+
+
+def son_yuva(saatler, simdi):
+    """simdi'den once (ya da tam simdi) gelen en son yuva zamani."""
+    for gun in range(0, 3):
+        tarih = simdi - dt.timedelta(days=gun)
+        for sa, dk in reversed(_yuvalar(saatler)):
+            y = tarih.replace(hour=sa, minute=dk, second=0, microsecond=0)
+            if y <= simdi:
+                return y
+    return None
+
+
+def sonraki_yuva(saatler, simdi):
+    for gun in range(0, 2):
+        tarih = simdi + dt.timedelta(days=gun)
+        for sa, dk in _yuvalar(saatler):
+            y = tarih.replace(hour=sa, minute=dk, second=0, microsecond=0)
+            if y > simdi:
+                return y
+    return None
+
+
+def _paylasim_zamanlari(kayitlar):
     zamanlar = []
     for k in kayitlar:
         if k.get("durum") != "paylasildi" or not k.get("zaman"):
@@ -105,17 +131,57 @@ def zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk, simdi=None):
             zamanlar.append(dt.datetime.fromisoformat(k["zaman"]).astimezone(TR))
         except ValueError:
             continue
-    bugun = sum(1 for z in zamanlar if z.date() == simdi.date())
-    if bugun >= gecen:
-        log(f"sira gelmedi: bugun {gecen} paylasim saati gecti, {bugun} paylasim yapildi")
+    return zamanlar
+
+
+def zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk, simdi=None, sessiz_log=False):
+    simdi = _simdi(simdi)
+    yaz = (lambda m: None) if sessiz_log else log
+    if not _yuvalar(saatler):
+        yaz("paylasim saati tanimli degil; zamanli paylasim yok")
+        return False
+    if SESSIZ_BAS <= simdi.hour < SESSIZ_BIT:
+        yaz(f"saat {simdi:%H:%M}; {SESSIZ_BAS:02d}:00-{SESSIZ_BIT:02d}:00 arasi paylasim yapilmaz")
+        return False
+    son = son_yuva(saatler, simdi)
+    zamanlar = _paylasim_zamanlari(kayitlar)
+    if any(z >= son for z in zamanlar):
+        yaz(f"sira gelmedi: son yuva ({son:%d.%m %H:%M}) icin paylasim yapildi")
         return False
     if zamanlar:
         ara = (simdi - max(zamanlar)).total_seconds() / 60
         if ara < en_az_ara_dk:
-            log(f"son paylasimdan bu yana {ara:.0f} dk gecti; en az {en_az_ara_dk} dk bekleniyor")
+            yaz(f"son paylasimdan bu yana {ara:.0f} dk gecti; en az {en_az_ara_dk} dk bekleniyor")
             return False
-    log(f"sira geldi: bugun {gecen} paylasim saati gecti, {bugun} paylasim yapildi")
+    yaz(f"sira geldi: {son:%d.%m %H:%M} yuvasindan bu yana paylasim yok")
     return True
+
+
+def yuvayi_bekle(kayitlar, saatler, en_az_ara_dk, azami_dk=None):
+    """Sira geldiyse True. Gelmediyse ve siradaki yuva azami_dk icindeyse o
+    saate kadar bekleyip yeniden bakar."""
+    if zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk):
+        return True
+    if azami_dk is None:
+        azami_dk = int(os.getenv("YUVA_BEKLE_DK", "0") or 0)
+    if azami_dk <= 0:
+        return False
+    simdi = _simdi()
+    sonraki = sonraki_yuva(saatler, simdi)
+    if not sonraki:
+        return False
+    kalan = (sonraki - simdi).total_seconds() / 60
+    if kalan > azami_dk:
+        log(f"siradaki yuva {sonraki:%d.%m %H:%M}, {kalan:.0f} dk sonra; beklenmiyor (sinir {azami_dk} dk)")
+        return False
+    # Yuva geldiginde sira gelmis olacak mi? (ornegin bu yuva zaten doldurulduysa bekleme)
+    if not zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk, simdi=sonraki + dt.timedelta(minutes=1), sessiz_log=True):
+        log(f"siradaki yuva {sonraki:%d.%m %H:%M} geldiginde de sira gelmeyecek; beklenmiyor")
+        return False
+    log(f"siradaki yuva {sonraki:%d.%m %H:%M}; {kalan:.0f} dk bekleniyor")
+    sys.stdout.flush()
+    time.sleep(max(0.0, (sonraki - _simdi()).total_seconds()) + 20)
+    return zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk)
 
 
 # YEDEK_SAATLER seslendirmeli videolarin yuvalari. O klasorde paylasilacak
@@ -406,7 +472,7 @@ def main():
         return 0
 
     kayitlar = durum_oku()
-    if a.zamanli and not zamani_geldi_mi(kayitlar, post_saatleri(), 120):
+    if a.zamanli and not yuvayi_bekle(kayitlar, post_saatleri(), 120):
         return 0
     bitenler = {k["post"] for k in kayitlar if k.get("durum") in ("paylasildi", "atlandi")}
     hata_sayisi = {}
