@@ -86,6 +86,10 @@ def ozet(m):
 
 TR = dt.timezone(dt.timedelta(hours=3))
 SESSIZ_BAS, SESSIZ_BIT = 0, 8  # 00:00-08:00 TR arasi zamanli paylasim yok
+# Yuvadan en fazla bu kadar saat once yapilan paylasim o yuvayi doldurmus
+# sayilir; aksam 20:10'da yapilan telafi paylasimindan sonra 20:37'de
+# ikinci video atilmaz.
+YUVA_ONCESI_SAAT = 4
 
 
 def _yuvalar(saatler):
@@ -145,7 +149,7 @@ def zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk, simdi=None, sessiz_log=Fals
         return False
     son = son_yuva(saatler, simdi)
     zamanlar = _paylasim_zamanlari(kayitlar)
-    if any(z >= son for z in zamanlar):
+    if any(z >= son - dt.timedelta(hours=YUVA_ONCESI_SAAT) for z in zamanlar):
         yaz(f"sira gelmedi: son yuva ({son:%d.%m %H:%M}) icin paylasim yapildi")
         return False
     if zamanlar:
@@ -158,26 +162,17 @@ def zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk, simdi=None, sessiz_log=Fals
 
 
 def yuvayi_bekle(kayitlar, saatler, en_az_ara_dk, azami_dk=None):
-    """Sira geldiyse True. Gelmediyse ve siradaki yuva azami_dk icindeyse o
-    saate kadar bekleyip yeniden bakar."""
-    if zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk):
-        return True
+    """Siradaki yuva azami_dk icindeyse ve o saatte sira gelecekse o saate
+    kadar bekler (kacan bir yuva varsa onu da bu tek paylasim kapatir).
+    Yoksa simdi sira gelip gelmedigini dondurur."""
     if azami_dk is None:
         azami_dk = int(os.getenv("YUVA_BEKLE_DK", "0") or 0)
-    if azami_dk <= 0:
-        return False
     simdi = _simdi()
-    sonraki = sonraki_yuva(saatler, simdi)
-    if not sonraki:
-        return False
-    kalan = (sonraki - simdi).total_seconds() / 60
-    if kalan > azami_dk:
-        log(f"siradaki yuva {sonraki:%d.%m %H:%M}, {kalan:.0f} dk sonra; beklenmiyor (sinir {azami_dk} dk)")
-        return False
-    # Yuva geldiginde sira gelmis olacak mi? (ornegin bu yuva zaten doldurulduysa bekleme)
-    if not zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk, simdi=sonraki + dt.timedelta(minutes=1), sessiz_log=True):
-        log(f"siradaki yuva {sonraki:%d.%m %H:%M} geldiginde de sira gelmeyecek; beklenmiyor")
-        return False
+    sonraki = sonraki_yuva(saatler, simdi) if azami_dk > 0 else None
+    kalan = (sonraki - simdi).total_seconds() / 60 if sonraki else None
+    if not sonraki or kalan > azami_dk or not zamani_geldi_mi(
+            kayitlar, saatler, en_az_ara_dk, simdi=sonraki + dt.timedelta(minutes=1), sessiz_log=True):
+        return zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk)
     log(f"siradaki yuva {sonraki:%d.%m %H:%M}; {kalan:.0f} dk bekleniyor")
     sys.stdout.flush()
     time.sleep(max(0.0, (sonraki - _simdi()).total_seconds()) + 20)
