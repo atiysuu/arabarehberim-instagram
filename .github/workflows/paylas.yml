@@ -60,6 +60,7 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           PAYLASIM_SAATLERI: ""
           YEDEK_SAATLER: "20:37"
+          GUN_ARALIGI: "3"   # video bitince gorsel post da 3 gunde bir
         run: python3 scripts/paylas.py --adet "${{ inputs.adet || '1' }}" ${{ inputs.kuru && '--kuru' || '' }} ${{ inputs.kontrol && '--kontrol' || '' }} ${{ (github.event_name == 'schedule' || inputs.zamanli) && '--zamanli' || '' }}
 
       - name: Durumu kaydet

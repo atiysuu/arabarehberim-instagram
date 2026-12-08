@@ -15,7 +15,7 @@ sira.csv ──► scripts/paylas.py ──► Instagram Graph API ──► dur
 |---|---|---|
 | 20:37 | seslendirmeli video (`seslendirmeli/`) | "Instagram'a seslendirmeli video paylas" |
 
-2026-10-18'den itibaren yalnız seslendirmeli videolar paylaşılıyor (2026-11-30'dan beri günde bir); görsel
+2026-10-18'den itibaren yalnız seslendirmeli videolar paylaşılıyor (2026-12-08'den beri 3 günde bir, `GUN_ARALIGI`); görsel
 postlar ve `reels/` videoları durduruldu (Reels iş akışı yalnız elle çalışır).
 `seslendirmeli/` boşsa ya da videolar bittiyse bu saati görsel post
 doldurur (`paylas.yml` içindeki `YEDEK_SAATLER`).
@@ -32,7 +32,7 @@ doldurur (`paylas.yml` içindeki `YEDEK_SAATLER`).
   takvimi, kritik arıza, marka, liste); her serinin içinde Türkiye'de en
   yaygın modeller önce gelir. İlk post site tanıtımı. Sırayı yeniden kurmak
   için `python3 scripts/sira_olustur.py`.
-- **Süre:** günde 1 post (seslendirmeli videolar bitince 2).
+- **Süre:** seslendirmeli videolar bitince görsel post aynı yuvayı 3 günde bir doldurur.
 - Görseller bu reponun `posts/` klasöründen, `raw.githubusercontent.com`
   adresinden Instagram'a verilir. Bu yüzden repo **public** kalmalı; içinde
   gizli bir şey yok.

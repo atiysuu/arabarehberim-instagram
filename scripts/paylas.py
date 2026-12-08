@@ -90,6 +90,16 @@ SESSIZ_BAS, SESSIZ_BIT = 0, 8  # 00:00-08:00 TR arasi zamanli paylasim yok
 # sayilir; aksam 20:10'da yapilan telafi paylasimindan sonra 20:37'de
 # ikinci video atilmaz.
 YUVA_ONCESI_SAAT = 4
+# GUN_ARALIGI=3: son paylasimin gununden 3 gun sonraki yuvaya kadar
+# paylasim yok (2026-12-08, kullanici: videolar 3 gunde bir). Kacan yuva
+# yine ertesi gun telafi edilir; sonraki sayim o paylasimdan baslar.
+
+
+def gun_araligi():
+    try:
+        return max(1, int(os.getenv("GUN_ARALIGI", "1") or 1))
+    except ValueError:
+        return 1
 
 
 def _yuvalar(saatler):
@@ -149,6 +159,15 @@ def zamani_geldi_mi(kayitlar, saatler, en_az_ara_dk, simdi=None, sessiz_log=Fals
         return False
     son = son_yuva(saatler, simdi)
     zamanlar = _paylasim_zamanlari(kayitlar)
+    aralik = gun_araligi()
+    if aralik > 1 and zamanlar:
+        yuva_gunu = max(zamanlar).date()
+        sa, dk = _yuvalar(saatler)[0]
+        hedef = dt.datetime.combine(yuva_gunu + dt.timedelta(days=aralik),
+                                    dt.time(sa, dk), tzinfo=TR)
+        if simdi < hedef:
+            yaz(f"sira gelmedi: {aralik} gunde bir paylasim; siradaki {hedef:%d.%m %H:%M}")
+            return False
     if any(z >= son - dt.timedelta(hours=YUVA_ONCESI_SAAT) for z in zamanlar):
         yaz(f"sira gelmedi: son yuva ({son:%d.%m %H:%M}) icin paylasim yapildi")
         return False
@@ -187,11 +206,15 @@ SESLI = KOK / "seslendirmeli"
 SESLI_DURUM = KOK / "durum" / "seslendirmeli.jsonl"
 
 
+def sesli_kayitlar():
+    if not SESLI_DURUM.exists():
+        return []
+    return [json.loads(x) for x in SESLI_DURUM.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
 def sesli_yuva_dolu(simdi=None):
     simdi = (simdi or dt.datetime.now(dt.timezone.utc)).astimezone(TR)
-    kayitlar = []
-    if SESLI_DURUM.exists():
-        kayitlar = [json.loads(x) for x in SESLI_DURUM.read_text(encoding="utf-8").splitlines() if x.strip()]
+    kayitlar = sesli_kayitlar()
     for k in kayitlar:
         if k.get("durum") == "paylasildi" and k.get("zaman"):
             try:
@@ -467,7 +490,10 @@ def main():
         return 0
 
     kayitlar = durum_oku()
-    if a.zamanli and not yuvayi_bekle(kayitlar, post_saatleri(), 120):
+    # Gorsel post video yuvasini doldurdugunda sayim videolarla birlikte
+    # yapilir: son videodan GUN_ARALIGI gun sonra ilk gorsel post gelir.
+    zaman_kayitlari = kayitlar + sesli_kayitlar()
+    if a.zamanli and not yuvayi_bekle(zaman_kayitlari, post_saatleri(), 120):
         return 0
     bitenler = {k["post"] for k in kayitlar if k.get("durum") in ("paylasildi", "atlandi")}
     hata_sayisi = {}
